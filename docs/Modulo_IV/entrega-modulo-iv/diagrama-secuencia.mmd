@@ -1,0 +1,49 @@
+sequenceDiagram
+    autonumber
+    actor U as Usuario (Swagger)
+    participant R as Router<br/>conversations.py
+    participant S as Servicio<br/>conversation_service.py
+    participant G as Guardrails<br/>guardrails/service.py
+    participant DB as Base de datos<br/>memory/repository.py
+    participant A as Agente<br/>agent_service.py
+    participant L as LLM<br/>openrouter.py
+    participant T as Herramientas<br/>tools/registry.py
+
+    U->>R: POST /conversations/{id}/messages
+    R->>S: reply(id, pregunta)
+    S->>DB: ¿existe la conversación?
+
+    alt No existe
+        DB-->>S: No
+        S-->>R: ConversationNotFound
+        R-->>U: 404
+    else Existe
+        S->>G: check_input(pregunta)
+        alt Pregunta prohibida
+            G-->>S: GuardrailViolation
+            R-->>U: 422 (no se guarda nada)
+        else Pregunta válida
+            S->>DB: leer últimos mensajes y memorias
+            DB-->>S: historial + memorias
+            S->>A: ask(pregunta, historial, memorias)
+            loop Hasta max_steps rondas
+                A->>L: complete_with_tools(messages)
+                L-->>A: respuesta del modelo
+                alt El LLM pide una herramienta
+                    A->>T: execute_tool(nombre, argumentos)
+                    T-->>A: resultado ok / error
+                    Note over A: Vuelve a preguntar al LLM
+                else El LLM responde con texto
+                    Note over A: Sale del loop
+                end
+            end
+            A-->>S: respuesta final
+            S->>G: check_output(respuesta)
+            alt Respuesta con secreto o vacía
+                R-->>U: 502 (no se guarda nada)
+            else Respuesta válida
+                S->>DB: save_turn (guarda pregunta y respuesta)
+                R-->>U: 200 con la respuesta
+            end
+        end
+    end

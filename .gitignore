@@ -19,5 +19,10 @@ venv/
 .vscode/
 .idea/
 
+
 ai_knowledge_assistant.egg-info/
 ./ai_knowledge_assistant.egg-info
+
+# Módulo IV: base de datos local
+data/
+*.db
